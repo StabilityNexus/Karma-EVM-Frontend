@@ -5,6 +5,7 @@ type ReceiptClient = {
   waitForTransactionReceipt(args: {
     hash: Hash;
     onReplaced?: (replacement: { reason: ReplacementReason }) => void;
+    timeout?: number;
   }): Promise<TransactionReceipt>;
 };
 
@@ -17,6 +18,8 @@ export async function waitForSuccessfulReceipt(
   let replacement: ReplacementReason | undefined;
   const receipt = await client.waitForTransactionReceipt({
     hash,
+    // No time limit, like the other receipts on the page. viem would give up after 3 minutes.
+    timeout: 0,
     onReplaced: ({ reason }) => {
       if (reason !== "repriced") replacement = reason;
     },

@@ -1553,7 +1553,7 @@ export default function InteractionClient() {
         errorMessage = writeErrorMessage(err, errorMessage, poolChainId);
       } else if ((err as Error).message === "Transaction was cancelled") {
         errorMessage = "Transaction cancelled";
-      } else if ((err as Error).message.includes("user rejected transaction")) {
+      } else if ((err as Error).message.toLowerCase().includes("user rejected")) {
         errorMessage = "Transaction rejected";
       } else if ((err as Error).message.includes("insufficient funds")) {
         errorMessage = "Insufficient funds";

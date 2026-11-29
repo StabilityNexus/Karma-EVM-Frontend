@@ -31,4 +31,17 @@ describe('waitForSuccessfulReceipt', () => {
   it('accepts the same transaction sent again with more gas', async () => {
     await expect(waitForSuccessfulReceipt(client('success', 'repriced'), hash)).resolves.toMatchObject({ status: 'success' });
   });
+
+  // A slow transaction can still be mined after viem's 3 minute default, so do not give up early.
+  it('waits without a time limit', async () => {
+    let timeout: number | undefined;
+    const slowClient = {
+      waitForTransactionReceipt: async (args: { timeout?: number }) => {
+        timeout = args.timeout;
+        return { status: 'success' } as TransactionReceipt;
+      },
+    };
+    await waitForSuccessfulReceipt(slowClient, hash);
+    expect(timeout).toBe(0);
+  });
 });
