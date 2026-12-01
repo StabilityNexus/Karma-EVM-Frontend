@@ -4,7 +4,6 @@ import Link from "next/link";
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import { Activity, Menu, X } from "lucide-react";
-import { useTheme } from "next-themes";
 import { ModeToggle } from "../darkModeToggle";
 import { SettingsButton } from "./SettingsButton";
 import WalletButton from "../ui/walletButton";
@@ -24,8 +23,6 @@ interface NavbarProps {
 }
 
 const Navbar: React.FC<NavbarProps> = ({ className = "" }) => {
-  const { resolvedTheme } = useTheme();
-  
   const pathname = usePathname();
   const router = useRouter();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
