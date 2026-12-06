@@ -1,29 +1,28 @@
-# Contributing to Fate-EVM-Frontend
+# Contributing to Karma-EVM-Frontend
 
-Thanks for taking the time to contribute. This is the EVM frontend for Fate
-Protocol, a decentralized perpetual prediction market.
+Thanks for contributing to the Karma Protocol frontend, an on-chain oracle and
+perpetual prediction market.
 
 ## Discord Project Channel
 
 Questions, ideas, or help with a first contribution:
 
-- **Fate channel**: https://discord.com/channels/995968619034984528/1324064370883301386
+- [Stability Nexus Discord](https://discord.gg/YzDKeEfWtS)
 
 ## Development Setup
 
 1. **Fork and clone:**
 
    ```bash
-   git clone https://github.com/<your-username>/Fate-EVM-Frontend.git
-   cd Fate-EVM-Frontend
-   git remote add upstream https://github.com/StabilityNexus/Fate-EVM-Frontend.git
+   git clone https://github.com/<your-username>/Karma-EVM-Frontend.git
+   cd Karma-EVM-Frontend
+   git remote add upstream https://github.com/StabilityNexus/Karma-EVM-Frontend.git
    ```
 
-2. **Install dependencies** (Node.js 18.18 or later; 20 LTS recommended, matching
-   Next.js 15's `^18.18.0 || ^19.8.0 || >= 20.0.0`):
+2. **Install dependencies** (use Node.js 20 to match CI):
 
    ```bash
-   npm install
+   npm ci
    ```
 
 3. **Run the dev server:**
@@ -43,11 +42,13 @@ Questions, ideas, or help with a first contribution:
 
 ## Verifying a Change
 
-There is no test runner in this repository. Before opening a pull request:
+Before opening a pull request, run the same checks as CI:
 
 - `npm run lint`
+- `npm test` — runs the Vitest unit tests; use `npm run test:watch` while editing
 - `npm run build` — this is also the type check; there is no standalone `tsc` script
-- Exercise the flow in a browser with a wallet on Sepolia or Ethereum Classic
+
+For wallet or pool changes, also exercise the affected flow on the Sepolia test deployment.
 
 ## Coding Style
 
@@ -79,7 +80,7 @@ If a contract's external surface changes, update the matching const, and update
    with no trailing period.
 4. Push to your fork and open a pull request against `main` on the upstream
    repository.
-5. Fill in the pull request template, including the AI usage disclosure.
+5. Describe the change and the checks you ran, and disclose any AI assistance.
 6. CodeRabbit reviews automatically. Address its comments alongside maintainer
    feedback.
 
