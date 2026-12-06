@@ -1,7 +1,7 @@
 # AGENTS.md
 
-Guidance for AI coding agents working in Fate-EVM-Frontend, the EVM frontend for
-Fate Protocol.
+Guidance for AI coding agents working in Karma-EVM-Frontend, the EVM frontend for
+Karma Protocol.
 
 ## Project Stack
 
@@ -15,10 +15,11 @@ wagmi 2 + viem 2. Wallet connection uses `@stability-nexus/walletlink`
 npm run dev     # dev server on http://localhost:3000
 npm run build   # static export to out/ — this is ALSO the type check
 npm run lint    # eslint
+npm test        # Vitest unit tests
 ```
 
-There is no test runner and no standalone `tsc` script. "Verify a change" means
-`npm run lint`, `npm run build`, and driving the flow in a browser with a wallet.
+There is no standalone `tsc` script. Verify a change with lint, tests, and the
+production build. Exercise wallet or pool changes with a browser wallet on Sepolia.
 
 **`build` and `dev` share `distDir: "out"`.** After running a build, delete
 `out/` and `.next/` before returning to `npm run dev`, or dev crashes on the

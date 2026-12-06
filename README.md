@@ -156,6 +156,7 @@ npm run build
 
 ## Contributing
 
-We welcome contributions of all kinds. Questions and ideas are welcome in our [Discord channel](https://discord.gg/YzDKeEfWtS).
+See the [contributor guide](CONTRIBUTING.md) for setup and verification. Questions
+and ideas are welcome in the [Stability Nexus Discord](https://discord.gg/YzDKeEfWtS).
 
 © 2026 The Stable Order.
