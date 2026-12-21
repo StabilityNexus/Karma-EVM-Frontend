@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Loading } from '@/components/ui/loading';
 import { formatNumber, formatNumberDown } from '@/utils/format';
-import { validateTransactionInput } from '@/lib/validation';
+import { validateAmount, validateTransactionInput, ValidationError } from '@/lib/validation';
 import { withErrorHandling, createTransactionError } from '@/lib/errorHandler';
 import { estimateBuy, DENOMINATOR, type BuyQuoteFailure } from '@/lib/estimateBuy';
 import { estimateSell, type SellQuoteFailure } from '@/lib/estimateSell';
@@ -663,8 +663,15 @@ function VaultSection({ isBull, poolData, userTokens, price, value, symbol, conn
       return;
     }
 
-    if (!sellAmount || isNaN(Number(sellAmount)) || Number(sellAmount) <= 0) {
-      toast.error("Please enter a valid amount greater than zero");
+    let validatedAmount: string;
+    try {
+      validatedAmount = validateAmount(sellAmount, 18);
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        toast.error(error.message);
+      } else {
+        toast.error(error instanceof Error ? error.message : "Please enter a valid amount greater than zero");
+      }
       return;
     }
 
@@ -674,7 +681,7 @@ function VaultSection({ isBull, poolData, userTokens, price, value, symbol, conn
     }
 
     try {
-      const amountWei = parseUnits(sellAmount, 18);
+      const amountWei = parseUnits(validatedAmount, 18);
 
       // Check user's token balance
       if (userTokens < amountWei) {
