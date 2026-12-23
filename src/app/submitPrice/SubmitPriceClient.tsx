@@ -15,14 +15,19 @@ import {
   isAddress,
   BaseError,
   ContractFunctionRevertedError,
-  parseAbiItem,
+  createPublicClient,
 } from 'viem';
 import { KarmaABI } from '@/utils/abi/Karma';
 import { KarmaAdapterFactoryABI } from '@/utils/abi/KarmaAdapterFactory';
 import { PredictionPoolABI } from '@/utils/abi/PredictionPool';
 import { ERC20ABI } from '@/utils/abi/ERC20';
-import { KarmaAdapterFactories } from '@/utils/addresses';
+import { FactoryDeploymentBlocks, KarmaAdapterFactories } from '@/utils/addresses';
 import { getPoolPath } from '@/utils/routes';
+import { getChainConfig } from '@/utils/chainConfig';
+import { getScanTransport } from '@/utils/rpcTransport';
+import { scanLogsChunked, getAbiEvent } from '@/lib/scanLogs';
+import { formatRecentPriceEvents, getOracleEventScanRange, type OraclePriceEvent } from '@/lib/karmaOracleEvents';
+import { logger } from '@/lib/logger';
 import { toast } from 'sonner';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -85,13 +90,7 @@ const timeAgo = (ts: bigint | undefined): string => {
   return `${Math.floor(diff / 86400)}d ago`;
 };
 
-interface PriceEvent {
-  submitter: Address;
-  price: bigint;
-  weight: bigint;
-  timestamp: bigint;
-  txHash?: `0x${string}`;
-}
+type PriceEvent = OraclePriceEvent;
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 export default function SubmitPriceClient() {
@@ -100,11 +99,15 @@ export default function SubmitPriceClient() {
   const oracleParam = (searchParams.get('id') ?? searchParams.get('oracle'))?.trim() ?? '';
 
   const { address: userAddress, isConnected, chain } = useAccount();
-  const publicClient = usePublicClient();
+  const currentChainId = chain?.id ?? 11155111;
+  const publicClient = usePublicClient({ chainId: currentChainId });
 
   // Contract write states
   const { writeContract, data: txHash, isPending: isTxPending, error: txError, reset: resetTx } = useWriteContract();
-  const { isLoading: isTxConfirming, isSuccess: isTxSuccess } = useWaitForTransactionReceipt({ hash: txHash });
+  const { isLoading: isTxConfirming, isSuccess: isTxSuccess } = useWaitForTransactionReceipt({
+    hash: txHash,
+    chainId: currentChainId,
+  });
 
   // Creation contract write states
   const {
@@ -114,7 +117,10 @@ export default function SubmitPriceClient() {
     error: deployError,
     reset: resetDeployTx,
   } = useWriteContract();
-  const { isLoading: isDeployConfirming, isSuccess: isDeploySuccess } = useWaitForTransactionReceipt({ hash: deployTxHash });
+  const { isLoading: isDeployConfirming, isSuccess: isDeploySuccess } = useWaitForTransactionReceipt({
+    hash: deployTxHash,
+    chainId: currentChainId,
+  });
 
   // Local state
   const initialMode: 'oracle' | 'pool' = poolParam ? 'pool' : 'oracle';
@@ -149,7 +155,6 @@ export default function SubmitPriceClient() {
   const [deployDesc, setDeployDesc] = useState('Karma Oracle');
   const [showDeployDrawer, setShowDeployDrawer] = useState(false);
 
-  const currentChainId = chain?.id ?? 11155111;
   const karmaFactoryAddress = KarmaAdapterFactories[currentChainId];
 
   // Copy helper
@@ -182,11 +187,11 @@ export default function SubmitPriceClient() {
 
   const { data: poolData, isLoading: isPoolLoading } = useReadContracts({
     contracts: [
-      { address: poolQueryAddress, abi: PredictionPoolABI, functionName: 'poolName' },
-      { address: poolQueryAddress, abi: PredictionPoolABI, functionName: 'oracle' },
-      { address: poolQueryAddress, abi: PredictionPoolABI, functionName: 'baseToken' },
-      { address: poolQueryAddress, abi: PredictionPoolABI, functionName: 'bullCoin' },
-      { address: poolQueryAddress, abi: PredictionPoolABI, functionName: 'bearCoin' },
+      { address: poolQueryAddress, abi: PredictionPoolABI, functionName: 'poolName', chainId: currentChainId },
+      { address: poolQueryAddress, abi: PredictionPoolABI, functionName: 'oracle', chainId: currentChainId },
+      { address: poolQueryAddress, abi: PredictionPoolABI, functionName: 'baseToken', chainId: currentChainId },
+      { address: poolQueryAddress, abi: PredictionPoolABI, functionName: 'bullCoin', chainId: currentChainId },
+      { address: poolQueryAddress, abi: PredictionPoolABI, functionName: 'bearCoin', chainId: currentChainId },
     ],
     query: { enabled: !!poolQueryAddress && lookupMode === 'pool' },
   });
@@ -202,6 +207,7 @@ export default function SubmitPriceClient() {
         abi: KarmaAdapterFactoryABI,
         functionName: 'getKarma',
         args: poolQueryAddress ? [poolQueryAddress, BigInt(124651), BigInt(100e18)] : undefined,
+        chainId: currentChainId,
       },
     ],
     query: { enabled: !!karmaFactoryAddress && !!poolQueryAddress },
@@ -235,19 +241,19 @@ export default function SubmitPriceClient() {
     isLoading: isKarmaLoading,
   } = useReadContracts({
     contracts: [
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'description' },
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'readValue' },
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'readValueInterval' },
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'lastUpdated' },
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'submissionCount' },
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'tau' },
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'minTotalBalance' },
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'hasPrice' },
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'pool' },
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'baseToken' },
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'bullCoin' },
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'bearCoin' },
-      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'firstSubmissionTime' },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'description', chainId: currentChainId },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'readValue', chainId: currentChainId },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'readValueInterval', chainId: currentChainId },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'lastUpdated', chainId: currentChainId },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'submissionCount', chainId: currentChainId },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'tau', chainId: currentChainId },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'minTotalBalance', chainId: currentChainId },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'hasPrice', chainId: currentChainId },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'pool', chainId: currentChainId },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'baseToken', chainId: currentChainId },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'bullCoin', chainId: currentChainId },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'bearCoin', chainId: currentChainId },
+      { address: activeKarmaAddress, abi: KarmaABI, functionName: 'firstSubmissionTime', chainId: currentChainId },
     ],
     query: { enabled: !!activeKarmaAddress },
   });
@@ -277,6 +283,22 @@ export default function SubmitPriceClient() {
     }
   }, [activeKarmaAddress, karmaData, description, poolAddr]);
 
+  // ── On-chain Reads for Token Symbols (available even when disconnected) ───
+  const { data: tokenMetaData } = useReadContracts({
+    contracts: [
+      { address: bullCoinAddr, abi: ERC20ABI, functionName: 'symbol', chainId: currentChainId },
+      { address: bearCoinAddr, abi: ERC20ABI, functionName: 'symbol', chainId: currentChainId },
+      { address: baseTokenAddr, abi: ERC20ABI, functionName: 'symbol', chainId: currentChainId },
+    ],
+    query: {
+      enabled: !!activeKarmaAddress && !!bullCoinAddr && !!bearCoinAddr && !!baseTokenAddr,
+    },
+  });
+
+  const bullSymbol = tokenMetaData?.[0]?.result as string | undefined;
+  const bearSymbol = tokenMetaData?.[1]?.result as string | undefined;
+  const baseSymbol = tokenMetaData?.[2]?.result as string | undefined;
+
   // ── On-chain Reads for User-Specific Data ─────────────────────────────────
   const { data: userData, refetch: refetchUser } = useReadContracts({
     contracts: [
@@ -285,28 +307,29 @@ export default function SubmitPriceClient() {
         abi: KarmaABI,
         functionName: 'getWeight',
         args: userAddress ? [userAddress] : undefined,
+        chainId: currentChainId,
       },
       {
         address: activeKarmaAddress,
         abi: KarmaABI,
         functionName: 'getSubmission',
         args: userAddress ? [userAddress] : undefined,
+        chainId: currentChainId,
       },
       {
         address: bullCoinAddr,
         abi: ERC20ABI,
         functionName: 'balanceOf',
         args: userAddress ? [userAddress] : undefined,
+        chainId: currentChainId,
       },
       {
         address: bearCoinAddr,
         abi: ERC20ABI,
         functionName: 'balanceOf',
         args: userAddress ? [userAddress] : undefined,
+        chainId: currentChainId,
       },
-      { address: bullCoinAddr, abi: ERC20ABI, functionName: 'symbol' },
-      { address: bearCoinAddr, abi: ERC20ABI, functionName: 'symbol' },
-      { address: baseTokenAddr, abi: ERC20ABI, functionName: 'symbol' },
     ],
     query: {
       enabled: !!activeKarmaAddress && !!userAddress && !!bullCoinAddr && !!bearCoinAddr,
@@ -317,9 +340,6 @@ export default function SubmitPriceClient() {
   const userSubmission = userData?.[1]?.result as [bigint, bigint, bigint] | undefined;
   const bullBalance = userData?.[2]?.result as bigint | undefined;
   const bearBalance = userData?.[3]?.result as bigint | undefined;
-  const bullSymbol = userData?.[4]?.result as string | undefined;
-  const bearSymbol = userData?.[5]?.result as string | undefined;
-  const baseSymbol = userData?.[6]?.result as string | undefined;
 
   const userSubmittedPrice = userSubmission?.[0];
   const userSubmittedWeight = userSubmission?.[1];
@@ -335,41 +355,51 @@ export default function SubmitPriceClient() {
   }, [activeKarmaAddress]);
 
   const fetchRecentEvents = useCallback(async () => {
-    if (!publicClient || !activeKarmaAddress || !isValidOracle) return;
+    if (!activeKarmaAddress || !isValidOracle) return;
+    const chainConfig = getChainConfig(currentChainId);
+    const scanClient = chainConfig
+      ? createPublicClient({
+          chain: chainConfig.chain,
+          transport: getScanTransport(currentChainId),
+        })
+      : publicClient;
+    if (!scanClient) return;
+
     const requestId = ++eventsRequestIdRef.current;
     setIsLoadingEvents(true);
     try {
-      const logs = await publicClient.getLogs({
+      const latestBlock = await scanClient.getBlockNumber();
+      const { fromBlock, toBlock } = getOracleEventScanRange(
+        currentChainId,
+        latestBlock,
+        FactoryDeploymentBlocks
+      );
+      const { logs } = await scanLogsChunked({
+        client: scanClient,
+        chainId: currentChainId,
         address: activeKarmaAddress,
-        event: parseAbiItem(
-          'event PriceSubmitted(address indexed submitter, uint256 price, uint256 weight, uint256 timestamp)'
-        ),
-        fromBlock: 'earliest',
+        event: getAbiEvent(KarmaABI, 'PriceSubmitted'),
+        fromBlock,
+        toBlock,
+        direction: 'backward',
+        maxChunks: 20,
+        label: 'KarmaOracle:PriceSubmitted',
       });
 
       if (requestId !== eventsRequestIdRef.current) return;
 
-      const formatted: PriceEvent[] = logs
-        .map((log) => ({
-          submitter: log.args.submitter as Address,
-          price: log.args.price as bigint,
-          weight: log.args.weight as bigint,
-          timestamp: log.args.timestamp as bigint,
-          txHash: log.transactionHash,
-        }))
-        .reverse()
-        .slice(0, 10);
-
-      setRecentEvents(formatted);
+      setRecentEvents(formatRecentPriceEvents(logs));
     } catch (e) {
       if (requestId !== eventsRequestIdRef.current) return;
-      console.warn('Could not fetch past PriceSubmitted logs:', e);
+      logger.warn('Could not fetch past PriceSubmitted logs:', {
+        error: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       if (requestId === eventsRequestIdRef.current) {
         setIsLoadingEvents(false);
       }
     }
-  }, [publicClient, activeKarmaAddress, isValidOracle]);
+  }, [publicClient, currentChainId, activeKarmaAddress, isValidOracle]);
 
   useEffect(() => {
     if (activeKarmaAddress && isValidOracle) {
@@ -399,8 +429,9 @@ export default function SubmitPriceClient() {
       abi: KarmaABI,
       functionName: 'submitPrice',
       args: [priceWei],
+      chainId: currentChainId,
     });
-  }, [activeKarmaAddress, priceInput, writeContract]);
+  }, [activeKarmaAddress, currentChainId, priceInput, writeContract]);
 
   // ── Deploy Karma Oracle for Pool Handler ──────────────────────────────────
   const handleDeployKarmaForPool = useCallback(() => {
@@ -428,10 +459,12 @@ export default function SubmitPriceClient() {
       abi: KarmaAdapterFactoryABI,
       functionName: 'createKarma',
       args: [poolQueryAddress, parsedTau, parsedMinBalance, deployDesc.trim() || 'Karma Oracle'],
+      chainId: currentChainId,
     });
   }, [
     poolQueryAddress,
     karmaFactoryAddress,
+    currentChainId,
     deployMinBalance,
     deployTau,
     deployDesc,
