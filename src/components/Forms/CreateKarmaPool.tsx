@@ -20,8 +20,7 @@ import { KarmaPoolFactories, ChainlinkAdapterFactories } from "@/utils/addresses
 import { SUPPORTED_CHAINS, getPriceFeedOptions } from "@/utils/supportedChainFeed";
 import { getChainConfig } from "@/utils/chainConfig";
 import { parseUnits } from "viem";
-
-const DENOMINATOR = 100_000;
+import { FEE_DENOMINATOR, parseFeePercentToUnits } from "@/lib/poolFees";
 
 // Minimal ERC20 ABI for approve, allowance, and decimals functions
 const ERC20_ABI = [
@@ -198,22 +197,22 @@ export default function CreateKarmaPool() {
       if (!formData.bullCoinSymbol.trim()) newErrors.bullCoinSymbol = "Bull coin symbol is required";
       if (!formData.bearCoinName.trim()) newErrors.bearCoinName = "Bear coin name is required";
       if (!formData.bearCoinSymbol.trim()) newErrors.bearCoinSymbol = "Bear coin symbol is required";
-         } else if (currentStep === 3) {
-       const mintFee = parseFloat(formData.mintFee);
-       const burnFee = parseFloat(formData.burnFee);
-       const creatorFee = parseFloat(formData.creatorFee);
-       const devFee = parseFloat(formData.devFee);
+    } else if (currentStep === 3) {
+      const feeFields = ["mintFee", "burnFee", "creatorFee", "devFee"] as const;
+      let totalFeeUnits = BigInt(0);
 
-       if (isNaN(mintFee) || mintFee < 0) newErrors.mintFee = "Invalid fee value";
-       if (isNaN(burnFee) || burnFee < 0) newErrors.burnFee = "Invalid fee value";
-       if (isNaN(creatorFee) || creatorFee < 0) newErrors.creatorFee = "Invalid fee value";
-       if (isNaN(devFee) || devFee < 0) newErrors.devFee = "Invalid fee value";
+      for (const field of feeFields) {
+        try {
+          totalFeeUnits += parseFeePercentToUnits(formData[field]);
+        } catch (err) {
+          newErrors[field] = err instanceof Error ? err.message : "Invalid fee value";
+        }
+      }
 
-       const totalFee = mintFee + burnFee + creatorFee + devFee;
-       if (totalFee >= 100) {
-         newErrors.mintFee = "Total fees must be less than 100%";
-       }
-     }
+      if (Object.keys(newErrors).length === 0 && totalFeeUnits >= FEE_DENOMINATOR) {
+        newErrors.mintFee = "Total fees must be less than 100%";
+      }
+    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -264,11 +263,11 @@ export default function CreateKarmaPool() {
     resetWrite();
     resetSetupWrite();
     
-         try {
-       const mintFeeUnits = Math.floor((parseFloat(formData.mintFee) / 100) * DENOMINATOR);
-       const burnFeeUnits = Math.floor((parseFloat(formData.burnFee) / 100) * DENOMINATOR);
-       const creatorFeeUnits = Math.floor((parseFloat(formData.creatorFee) / 100) * DENOMINATOR);
-       const devFeeUnits = Math.floor((parseFloat(formData.devFee) / 100) * DENOMINATOR);
+    try {
+      const mintFeeUnits = parseFeePercentToUnits(formData.mintFee);
+      const burnFeeUnits = parseFeePercentToUnits(formData.burnFee);
+      const creatorFeeUnits = parseFeePercentToUnits(formData.creatorFee);
+      const devFeeUnits = parseFeePercentToUnits(formData.devFee);
 
       const baseTokenAddress = formData.baseTokenAddress.trim();
       let oracleAddress: `0x${string}`;
@@ -461,10 +460,10 @@ export default function CreateKarmaPool() {
           formData.bullCoinSymbol.trim(),
           formData.bearCoinName.trim(),
           formData.bearCoinSymbol.trim(),
-          BigInt(mintFeeUnits),
-          BigInt(burnFeeUnits),
-          BigInt(creatorFeeUnits),
-          BigInt(devFeeUnits),
+          mintFeeUnits,
+          burnFeeUnits,
+          creatorFeeUnits,
+          devFeeUnits,
           initialDepositAmount,
         ],
       });
