@@ -28,6 +28,13 @@ const callBodies = (opener: string): string[] =>
     return rest.slice(0, i);
   });
 
+// Every name a scope gives to a useWriteContract writer, such as writeOracleUpdate.
+const writeHookNames = (scope: string): string[] =>
+  [...new Set(
+    [...scope.matchAll(/const \{\s*writeContractAsync(?::\s*(\w+))?[^}]*\}\s*=\s*useWriteContract\(\)/g)]
+      .map((m) => m[1] ?? 'writeContractAsync')
+  )];
+
 describe('pool page factory check', () => {
   it('reads the pool list from the Karma factory on the page chain', () => {
     const verified = functionBody('VerifiedPool');
@@ -76,11 +83,9 @@ describe('pool page factory check', () => {
 
   // A write without a chain goes to the wallet's chain, which may not be the checked one.
   it('sends every write on the checked chain', () => {
-    // Every name the page gives to a useWriteContract writer, such as writeOracleUpdate.
-    const writers = [...code.matchAll(/const \{\s*writeContractAsync(?::\s*(\w+))?[^}]*\}\s*=\s*useWriteContract\(\)/g)]
-      .map((m) => m[1] ?? 'writeContractAsync');
+    const writers = writeHookNames(code);
     expect(writers).toContain('writeOracleUpdate');
-    const writes = [...new Set(writers)].flatMap((name) => callBodies(`${name}(`));
+    const writes = writers.flatMap((name) => callBodies(`${name}(`));
     expect(writes.length).toBeGreaterThanOrEqual(writers.length);
     expect(writes.filter((body) => !/chainId: (poolData\.chainId|poolChainId)\b/.test(body))).toEqual([]);
   });
@@ -93,7 +98,10 @@ describe('pool page factory check', () => {
     expect(cleanup).toContain('pendingTransactionToastIdRef.current = null;');
     expect(cleanup).toMatch(/toast\.info\([^)]*\{ id: openToastId[^}]*\}\)/);
     expect(vault).toMatch(/openToastId[^}]*\}\);\s*\}\s*\}\s*\};\s*\}, \[\]\);/);
-    expect(vault.match(/await writeContractAsync\(/g)).toHaveLength(3);
+    const vaultWriteCalls = writeHookNames(vault).flatMap(
+      (name) => vault.match(new RegExp(`await ${name}\\(`, 'g')) ?? []
+    );
+    expect(vaultWriteCalls).toHaveLength(3);
     // Buy, sell and approve each check ownership right before reopening their loading toast.
     expect(vault.match(/if \(pendingTransactionToastIdRef\.current !== \w+\) return;\s*toast\.loading\(/g)).toHaveLength(3);
   });
