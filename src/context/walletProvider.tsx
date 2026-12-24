@@ -4,24 +4,11 @@ import React, { useEffect, useState } from 'react';
 import { WagmiProvider } from 'wagmi';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { config } from '@/utils/wagmiConfig';
+import { queryClientDefaults } from '@/lib/queryClient';
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
     // Create QueryClient inside component to ensure data isolation between requests
-    const [queryClient] = useState(() => new QueryClient({
-        defaultOptions: {
-            queries: {
-                staleTime: 60 * 1000,
-                gcTime: 10 * 60 * 1000,
-                retry: 3,
-                retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
-                refetchOnWindowFocus: false,
-                refetchOnReconnect: true,
-            },
-            mutations: {
-                retry: 1,
-            },
-        },
-    }));
+    const [queryClient] = useState(() => new QueryClient({ defaultOptions: queryClientDefaults }));
 
     useEffect(() => {
         // Connection persistence: createPool/page.tsx reads this flag on load.
