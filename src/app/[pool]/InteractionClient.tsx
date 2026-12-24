@@ -466,7 +466,8 @@ function VaultSection({ isBull, poolData, userTokens, price, value, symbol, conn
   });
 
   useEffect(() => {
-    if (baseTokenBalanceData?.[0]?.result) {
+    // A zero balance is a real result, so do not test it for truthiness.
+    if (baseTokenBalanceData?.[0]?.result !== undefined) {
       setBaseTokenBalance(baseTokenBalanceData[0].result as bigint);
     }
   }, [baseTokenBalanceData]);
@@ -912,9 +913,9 @@ function VaultSection({ isBull, poolData, userTokens, price, value, symbol, conn
                 <button
                   type="button"
                   className="mt-1 text-xs text-gray-500 dark:text-gray-400 cursor-pointer bg-transparent border-none p-0 text-left"
-                  onClick={() => setBuyAmount(formatNumberDown(Number(formatUnits(baseTokenBalance, baseDecimals)), 4))}
+                  onClick={() => setBuyAmount(formatUnits(baseTokenBalance, baseDecimals))}
                 >
-                  Max: {formatNumberDown(Number(formatUnits(baseTokenBalance, baseDecimals)), 4)} {baseSymbol}
+                  Max: {formatBase(baseTokenBalance, baseDecimals)} {baseSymbol}
                 </button>
               </div>
 
