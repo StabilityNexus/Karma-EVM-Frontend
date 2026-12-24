@@ -82,11 +82,6 @@ const PoolConfigurationStep: React.FC<PoolConfigurationStepProps> = ({
     }
   }, [address, formData.creatorAddress, updateFormData]);
 
-  // A feed belongs to one chain, so clear the selection when the chain changes.
-  useEffect(() => {
-    updateFormData({ oracleType: 'chainlink', priceFeedAddress: '' });
-  }, [chainId, updateFormData]);
-
   return (
     <div className="space-y-6">
       <div className="text-center mb-6">
