@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import React, { useState, useRef } from "react";
+import OracleAddressDialog from "../OracleAddressDialog";
 import Link from "next/link";
-import { isAddress } from "viem";
 import { 
   ArrowRight, 
   Search, 
@@ -15,30 +14,15 @@ import {
   Scale, 
   TrendingUp, 
   TrendingDown, 
-  X,
   CheckCircle2
 } from "lucide-react";
 
 export default function Hero() {
-  const router = useRouter();
+  const oracleButton = useRef<HTMLButtonElement>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [oracleAddress, setOracleAddress] = useState("");
 
   // Interactive Neutrality Simulator state
   const [balanceRatio, setBalanceRatio] = useState(50); // 0 = 100% Bull, 100 = 100% Bear, 50 = 50/50
-
-  const isOracleAddressValid = isAddress(oracleAddress.trim());
-
-  const closeModal = () => {
-    setIsModalOpen(false);
-    setOracleAddress("");
-  };
-
-  const handleContinue = () => {
-    if (!isOracleAddressValid) return;
-    router.push(`/submitPrice?id=${oracleAddress.trim()}`);
-    closeModal();
-  };
 
   // Compute simulated neutrality weight
   // 50 => bull 50, bear 50 => weight = min(50, 50) = 50 (or normalized to 100%)
@@ -93,6 +77,7 @@ export default function Hero() {
           </Link>
 
           <button
+            ref={oracleButton}
             onClick={() => setIsModalOpen(true)}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl border border-stone-300 dark:border-stone-700 hover:border-amber-500 dark:hover:border-amber-400 bg-white/70 dark:bg-[#121622]/70 text-stone-700 dark:text-stone-200 font-semibold text-sm backdrop-blur-md transition-all duration-200"
           >
@@ -213,132 +198,9 @@ export default function Hero() {
         </div>
       </div>
 
-      {/* Modal */}
-      <OracleAddressModal
-        open={isModalOpen}
-        value={oracleAddress}
-        isValid={isOracleAddressValid}
-        onValueChange={setOracleAddress}
-        onClose={closeModal}
-        onSubmit={handleContinue}
-      />
+      {isModalOpen && (
+        <OracleAddressDialog onClose={() => setIsModalOpen(false)} returnFocus={oracleButton} />
+      )}
     </div>
   );
 }
-
-type OracleAddressModalProps = {
-  open: boolean;
-  value: string;
-  isValid: boolean;
-  onValueChange: (value: string) => void;
-  onClose: () => void;
-  onSubmit: () => void;
-};
-
-const OracleAddressModal = ({
-  open,
-  value,
-  isValid,
-  onValueChange,
-  onClose,
-  onSubmit,
-}: OracleAddressModalProps) => {
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    inputRef.current?.focus();
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  return (
-    <div
-      className="fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm z-50 p-4"
-      onClick={onClose}
-    >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="oracle-address-modal-title"
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-[#131722] p-6 sm:p-7 rounded-3xl shadow-2xl w-full max-w-md border border-amber-500/20 dark:border-amber-500/25 relative animate-in fade-in zoom-in-95 duration-150"
-      >
-        <button
-          onClick={onClose}
-          className="absolute top-5 right-5 text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 transition-colors"
-          aria-label="Close modal"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        <div className="flex items-center gap-3 mb-3">
-          <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-            <Activity className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 id="oracle-address-modal-title" className="text-xl font-bold text-stone-900 dark:text-stone-100">
-              Query Karma Oracle
-            </h2>
-            <p className="text-xs text-stone-500 dark:text-stone-400">
-              View live price observations and weight consensus
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-4 mb-5">
-          <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-2">
-            Karma Oracle Contract Address
-          </label>
-          <input
-            ref={inputRef}
-            type="text"
-            value={value}
-            onChange={(e) => onValueChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && isValid) onSubmit();
-            }}
-            className="w-full px-4 py-3 border border-stone-300 dark:border-stone-700 rounded-xl dark:bg-[#0a0d14] dark:text-stone-100 font-mono text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 transition-all placeholder:text-stone-400"
-            placeholder="0x..."
-            aria-label="Karma oracle address"
-          />
-          {value && !isValid && (
-            <p className="text-xs text-rose-500 mt-1.5 font-medium">
-              Please enter a valid EVM contract address (0x...)
-            </p>
-          )}
-        </div>
-
-        <div className="flex items-center justify-end gap-3 pt-2 border-t border-stone-100 dark:border-stone-800">
-          <button
-            onClick={onClose}
-            className="px-4 py-2.5 rounded-xl text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 text-sm font-semibold transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={onSubmit}
-            disabled={!isValid}
-            className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm shadow-md transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            View Oracle
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};

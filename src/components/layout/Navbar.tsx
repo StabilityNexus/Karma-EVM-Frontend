@@ -1,33 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { Activity, Menu, X } from "lucide-react";
 import { ModeToggle } from "../darkModeToggle";
 import { SettingsButton } from "./SettingsButton";
 import WalletButton from "../ui/walletButton";
 import { cn } from "@/lib/utils";
-import { usePathname, useRouter } from "next/navigation";
-import { isAddress } from "viem";
-import { toast } from "sonner";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { usePathname } from "next/navigation";
+import OracleAddressDialog from "../OracleAddressDialog";
+
 interface NavbarProps {
   className?: string;
 }
 
 const Navbar: React.FC<NavbarProps> = ({ className = "" }) => {
   const pathname = usePathname();
-  const router = useRouter();
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isOracleModalOpen, setIsOracleModalOpen] = useState(false);
-  const [oracleAddress, setOracleAddress] = useState("");
 
   useEffect(() => {
     setIsMobileMenuOpen(false);
@@ -43,25 +35,6 @@ const Navbar: React.FC<NavbarProps> = ({ className = "" }) => {
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [isMobileMenuOpen]);
-
-  const handleOracleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const address = oracleAddress.trim();
-
-    if (!address) {
-      toast.error("Please enter an oracle address.");
-      return;
-    }
-
-    if (!isAddress(address)) {
-      toast.error("Invalid oracle address format.");
-      return;
-    }
-
-    setIsOracleModalOpen(false);
-    setOracleAddress("");
-    router.push(`/submitPrice?id=${encodeURIComponent(address)}`);
-  };
 
   const navItems = [
     { name: "Explore", href: "/explorePools" },
@@ -97,6 +70,7 @@ const Navbar: React.FC<NavbarProps> = ({ className = "" }) => {
             <ModeToggle />
             <button
               type="button"
+              ref={menuButton}
               aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={isMobileMenuOpen}
               aria-controls="mobile-navigation-menu"
@@ -201,46 +175,9 @@ const Navbar: React.FC<NavbarProps> = ({ className = "" }) => {
         </div>
       </header>
 
-      <Dialog open={isOracleModalOpen} onOpenChange={setIsOracleModalOpen}>
-        <DialogContent className="border-stone-700 bg-[#1c1917] text-white sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Use Oracle</DialogTitle>
-            <DialogDescription className="text-stone-300">
-              Enter a Karma Oracle contract address to view its details.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleOracleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="oracle-address" className="mb-2 block text-sm font-medium text-stone-300">
-                Karma Oracle Address
-              </label>
-              <input
-                id="oracle-address"
-                type="text"
-                value={oracleAddress}
-                onChange={(event) => setOracleAddress(event.target.value)}
-                placeholder="0x..."
-                className="w-full rounded-lg border border-stone-600 bg-stone-800 px-4 py-3 text-stone-100 outline-none transition-colors placeholder:text-stone-500 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/30"
-              />
-            </div>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setIsOracleModalOpen(false)}
-                className="flex-1 rounded-lg bg-stone-800 px-4 py-3 text-sm font-medium text-stone-300 transition-colors hover:bg-stone-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="flex-1 rounded-lg bg-amber-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-amber-500"
-              >
-                Go to Oracle
-              </button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {isOracleModalOpen && (
+        <OracleAddressDialog onClose={() => setIsOracleModalOpen(false)} returnFocus={menuButton} />
+      )}
     </>
   );
 };
