@@ -260,6 +260,40 @@ describe("readBackupFile envelope validation", () => {
 
 
 describe("normalizeRestoredRecords", () => {
+  it("rejects and closes the database when the transaction aborts", async () => {
+    const error = new Error("Transaction aborted");
+    const transaction = {
+      error,
+      objectStore: () => ({ openCursor: () => ({}) }),
+      onabort: null as null | (() => void),
+      onerror: null,
+      oncomplete: null,
+    };
+    const close = vi.fn();
+    const db = {
+      objectStoreNames: { contains: (name: string) => name === "portfolioPositions" },
+      transaction: () => {
+        queueMicrotask(() => transaction.onabort?.());
+        return transaction;
+      },
+      close,
+    };
+    vi.stubGlobal("indexedDB", {
+      open: () => {
+        const request: { onsuccess?: () => void; result: unknown } = { result: db };
+        queueMicrotask(() => request.onsuccess?.());
+        return request;
+      },
+    });
+
+    try {
+      await expect(normalizeRestoredRecords(makeBackup())).rejects.toThrow("Transaction aborted");
+      expect(close).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("restores Object.prototype on records as they are written by the backup library", async () => {
     const restored = Object.assign(Object.create(null), { userAddress: WALLET });
     const updates: unknown[] = [];
