@@ -160,6 +160,7 @@ export const normalizeRestoredRecords = async (backup: ExportFormat): Promise<vo
       };
       transaction.onabort = () => {
         failure = failure ?? transaction.error ?? new Error("Could not normalize restored records");
+        reject(failure);
       };
       transaction.oncomplete = () => {
         if (failure) reject(failure);
