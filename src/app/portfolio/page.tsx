@@ -855,10 +855,10 @@ const HistoricalInvestmentsTable: React.FC<{
               {/* Animated background gradient */}
               <div className="absolute inset-0 bg-gradient-to-r from-transparent via-yellow-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
-              <div className="relative flex items-center justify-between">
+              <div className="relative flex flex-col gap-4 [overflow-wrap:anywhere] md:flex-row md:items-center md:justify-between">
                 {/* Pool Info */}
                 <div className="flex items-center space-x-4">
-                  <div className="w-3 h-3 rounded-full bg-orange-500 animate-pulse" />
+                  <div className="w-3 h-3 shrink-0 rounded-full bg-orange-500 animate-pulse" />
                   <div>
                     <div className="font-semibold text-lg text-neutral-900 dark:text-neutral-100 group-hover:text-yellow-600 dark:group-hover:text-yellow-400 transition-colors">
                       {pool.name}
@@ -870,9 +870,9 @@ const HistoricalInvestmentsTable: React.FC<{
                 </div>
 
                 {/* Investment & P&L */}
-                <div className="flex items-center space-x-8">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-8">
                   {/* Amount Invested */}
-                  <div className="text-right">
+                  <div className="sm:text-right">
                     <div className="text-xs text-neutral-500 dark:text-neutral-400 mb-1">
                       Amount Invested
                     </div>
@@ -883,7 +883,7 @@ const HistoricalInvestmentsTable: React.FC<{
                   </div>
 
                   {/* Total P&L */}
-                  <div className="text-right">
+                  <div className="sm:text-right">
                     <div className="text-xs text-neutral-500 dark:text-neutral-400 mb-1">
                       Total P&L
                     </div>
@@ -893,7 +893,7 @@ const HistoricalInvestmentsTable: React.FC<{
                       }`}>
                       {pool.totalPnL >= 0 ? '+' : ''}{pool.totalPnL.toFixed(4)} {pool.baseTokenSymbol}
                     </div>
-                    <div className="flex items-center justify-end space-x-2">
+                    <div className="flex items-center sm:justify-end space-x-2">
                       <div className={`text-sm ${pool.totalPnL >= 0
                         ? 'text-green-600 dark:text-green-400'
                         : 'text-red-600 dark:text-red-400'
@@ -938,7 +938,7 @@ const HistoricalInvestmentsTable: React.FC<{
 
         {/* Summary Footer */}
         <div className="mt-6 pt-4 border-t border-neutral-200 dark:border-neutral-600">
-          <div className="grid grid-cols-3 gap-4 text-center">
+          <div className="grid gap-4 text-center [overflow-wrap:anywhere] sm:grid-cols-3">
             <div>
               <div className="text-xs text-neutral-500 dark:text-neutral-400">Total Pools</div>
               <div className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
