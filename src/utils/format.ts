@@ -1,5 +1,6 @@
 // src/utils/format.ts
 import { formatUnits } from 'viem';
+import { DENOMINATOR } from '@/lib/estimateBuy';
 import { getChainConfig } from './chainConfig';
 
 // Compact, human-readable TVL from a base-unit reserve total.
@@ -16,6 +17,14 @@ export const formatTVL = (tvl: bigint, decimals: number, symbol: string): string
   else if (value > 0) return `< 0.01 ${symbol}`;
   else display = "0";
   return `${display} ${symbol}`;
+};
+
+const DENOMINATOR_DECIMALS = DENOMINATOR.toString().length - 1;
+
+// Contract fees use DENOMINATOR units (1% = 1000 units); callers expect percent.
+export const feeUnitsToPercent = (units: bigint | null | undefined): number => {
+  if (units === undefined || units === null) return 0;
+  return Number(formatUnits(units * BigInt(100), DENOMINATOR_DECIMALS));
 };
 
 // Number formatting utilities

@@ -40,6 +40,7 @@ import { scanLogsChunked, getAbiEvent, mapWithConcurrency } from "@/lib/scanLogs
 import { readScanWatermark, writeScanWatermark } from "@/lib/scanWatermark";
 import { logger } from "@/lib/logger";
 import { getPriceFeedName } from "@/utils/supportedChainFeed";
+import { feeUnitsToPercent } from "@/utils/format";
 import { TradeHistoryCard } from "@/components/Portfolio/TradeHistoryCard";
 import { PredictionPoolFactoryABI } from "@/utils/abi/PredictionPoolFactory";
 import { ChainlinkOracleABI } from "@/utils/abi/ChainlinkOracle";
@@ -1629,10 +1630,10 @@ const EnhancedPoolDataLoader = ({
       }
 
       const fees = {
-        mintFee: Number(formatUnits(poolStaticData?.[7]?.result as bigint || BigInt(0), 4)),
-        burnFee: Number(formatUnits(poolStaticData?.[8]?.result as bigint || BigInt(0), 4)),
-        creatorFee: Number(formatUnits(poolStaticData?.[9]?.result as bigint || BigInt(0), 4)),
-        devFee: Number(formatUnits(poolStaticData?.[10]?.result as bigint || BigInt(0), 4)),
+        mintFee: feeUnitsToPercent(poolStaticData?.[7]?.result as bigint | undefined),
+        burnFee: feeUnitsToPercent(poolStaticData?.[8]?.result as bigint | undefined),
+        creatorFee: feeUnitsToPercent(poolStaticData?.[9]?.result as bigint | undefined),
+        devFee: feeUnitsToPercent(poolStaticData?.[10]?.result as bigint | undefined),
       };
 
       const poolData: PoolData = {
