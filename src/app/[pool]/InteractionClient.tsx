@@ -35,7 +35,6 @@ import { estimateSell, type SellQuoteFailure } from '@/lib/estimateSell';
 
 // Note: ChainlinkAdapterFactories is imported but can be used for future oracle management features
 import TradingViewWidget from '@/components/ui/TradingViewWidget';
-import Navbar from '@/components/layout/Navbar';
 import { useTheme } from "next-themes";
 import { Info } from 'lucide-react';
 import { logger } from "@/lib/logger";
@@ -1834,9 +1833,7 @@ function PoolPageContent({ poolId, poolChainId }: { poolId: Address; poolChainId
   if (error) return <PoolLoadError message={error} />;
 
   return (
-    <div className="min-h-screen bg-transparent text-stone-900 dark:text-stone-100">
-      <Navbar />
-
+    <div className="pt-28 min-h-screen bg-transparent text-stone-900 dark:text-stone-100">
       <div className="container mx-auto px-5 py-4">
         {distributeError && (
           <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border-2 border-red-200 dark:border-red-800 rounded-lg text-red-700 dark:text-red-300 font-medium">
