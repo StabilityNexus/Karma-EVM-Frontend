@@ -38,6 +38,7 @@ import { getChainConfig } from "@/utils/chainConfig";
 import { getTransport, getScanTransport } from "@/utils/rpcTransport";
 import { scanLogsChunked, getAbiEvent, mapWithConcurrency } from "@/lib/scanLogs";
 import { readScanWatermark, writeScanWatermark } from "@/lib/scanWatermark";
+import { hasTruncatedHistory } from "@/lib/portfolioHistory";
 import { logger } from "@/lib/logger";
 import { getPriceFeedName } from "@/utils/supportedChainFeed";
 import { TradeHistoryCard } from "@/components/Portfolio/TradeHistoryCard";
@@ -154,6 +155,7 @@ const calculateTokenMetricsWithEvents = async (
 ) => {
   const currentPrice = safeNumber(supply > 0 ? reserve / supply : 0);
   const currentValue = userTokens * currentPrice;
+  let priorTruncated = false;
 
   try {
     let transactions: any[] = [];
@@ -183,9 +185,7 @@ const calculateTokenMetricsWithEvents = async (
     // Truncation is only visible on the run that drops rows, and the dropped range is never
     // rescanned, so the marker has to be read back rather than recomputed.
     const cachedPositions = await storage.getPortfolioPositions(userAddress, chainId as SupportedChainId);
-    const priorTruncated = cachedPositions.some(
-      (p: PortfolioPosition) => p.id === `${userAddress}-${tokenAddress}-${chainId}` && p.historyTruncated === true
-    );
+    priorTruncated = hasTruncatedHistory(cachedPositions, { userAddress, tokenAddress, chainId });
 
     // A cached row keeps its block number, so a missing time can still be fetched back.
     const backfillBlocks = transactions
@@ -246,7 +246,7 @@ const calculateTokenMetricsWithEvents = async (
           grossInvestment: 0,
           costBasisUnavailable: true,
           historyIncomplete: true,
-          historyTruncated: false
+          historyTruncated: priorTruncated
         };
       }
       const costBasis = userTokens * currentPrice;
@@ -261,7 +261,7 @@ const calculateTokenMetricsWithEvents = async (
         grossInvestment: 0,
         costBasisUnavailable: false,
         historyIncomplete: false,
-        historyTruncated: false
+        historyTruncated: priorTruncated
       };
     }
 
@@ -538,7 +538,7 @@ const calculateTokenMetricsWithEvents = async (
       grossInvestment: 0,
       costBasisUnavailable: true,
       historyIncomplete: true,
-      historyTruncated: false
+      historyTruncated: priorTruncated
     };
   }
 };
@@ -2016,8 +2016,11 @@ export default function PortfolioPage() {
               creatorFee: poolDetails?.creatorFee || 0,
               devFee: poolDetails?.devFee || 0
             },
+            historyTruncated: false,
             baseTokenBalance: 0, isCreator: false
           } as PoolData;
+
+          base.historyTruncated = base.historyTruncated === true || pos.historyTruncated === true;
 
           // Calculate prices from reserves and supply like in InteractionClient
           if (poolDetails) {
@@ -2133,7 +2136,8 @@ export default function PortfolioPage() {
               totalReceived: 0,
               avgBuyPrice: 0,
               realizedPnL: 0,
-              unrealizedPnL: pool.bullPnL
+              unrealizedPnL: pool.bullPnL,
+              historyTruncated: pool.historyTruncated === true
             });
           }
 
@@ -2162,7 +2166,8 @@ export default function PortfolioPage() {
               totalReceived: 0,
               avgBuyPrice: 0,
               realizedPnL: 0,
-              unrealizedPnL: pool.bearPnL
+              unrealizedPnL: pool.bearPnL,
+              historyTruncated: pool.historyTruncated === true
             });
           }
 
