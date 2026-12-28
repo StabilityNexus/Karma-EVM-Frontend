@@ -3,7 +3,7 @@
 import Link from "next/link";
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
-import { Activity, Menu, X } from "lucide-react";
+import { ChevronRight, Menu, X } from "lucide-react";
 import { ModeToggle } from "../darkModeToggle";
 import { SettingsButton } from "./SettingsButton";
 import WalletButton from "../ui/walletButton";
@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+
 interface NavbarProps {
   className?: string;
 }
@@ -25,24 +26,24 @@ interface NavbarProps {
 const Navbar: React.FC<NavbarProps> = ({ className = "" }) => {
   const pathname = usePathname();
   const router = useRouter();
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isOracleModalOpen, setIsOracleModalOpen] = useState(false);
   const [oracleAddress, setOracleAddress] = useState("");
 
   useEffect(() => {
-    setIsMobileMenuOpen(false);
+    setIsMenuOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!isMobileMenuOpen) return;
+    if (!isMenuOpen) return;
 
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsMobileMenuOpen(false);
+      if (event.key === "Escape") setIsMenuOpen(false);
     };
 
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [isMobileMenuOpen]);
+  }, [isMenuOpen]);
 
   const handleOracleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -64,19 +65,39 @@ const Navbar: React.FC<NavbarProps> = ({ className = "" }) => {
   };
 
   const navItems = [
-    { name: "Explore", href: "/explorePools" },
-    { name: "Create", href: "/createPool" },
-    { name: "Submit Price", href: "/submitPrice" },
-    { name: "Portfolio", href: "/portfolio" },
+    {
+      name: "Explore",
+      description: "Browse active oracle pools",
+      href: "/explorePools",
+      emoji: "🧭",
+    },
+    {
+      name: "Create",
+      description: "Launch a new oracle pool",
+      href: "/createPool",
+      emoji: "✨",
+    },
+    {
+      name: "Submit Price",
+      description: "Report on-chain market prices",
+      href: "/submitPrice",
+      emoji: "📈",
+    },
+    {
+      name: "Portfolio",
+      description: "Track positions & history",
+      href: "/portfolio",
+      emoji: "💼",
+    },
   ];
 
   return (
     <>
       <header className={cn("justify-between z-50", className)}>
-        <div className="mx-auto flex items-center justify-between relative dark:bg-[#0f1219] px-5 py-2">
+        <div className="mx-auto flex items-center justify-between relative dark:bg-[#0f1219] px-5 py-2.5">
           {/* Logo */}
           <div className="flex-shrink-0">
-            <Link href="/" onClick={() => setIsMobileMenuOpen(false)}>
+            <Link href="/" onClick={() => setIsMenuOpen(false)}>
               <div className="text-center">
                 <Image
                   src="/logo.png"
@@ -90,116 +111,190 @@ const Navbar: React.FC<NavbarProps> = ({ className = "" }) => {
             </Link>
           </div>
 
-          {/* Mobile controls */}
-          <div className="flex min-[1200px]:hidden items-center gap-2">
-            <WalletButton compact />
+          {/* Right Side Controls (Desktop & Mobile) */}
+          <div className="flex items-center gap-2.5">
             <SettingsButton />
             <ModeToggle />
             <button
               type="button"
-              aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
-              aria-expanded={isMobileMenuOpen}
-              aria-controls="mobile-navigation-menu"
-              onClick={() => setIsMobileMenuOpen((open) => !open)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-stone-300 bg-[#faf8f5] text-stone-700 transition-colors hover:border-amber-500 hover:text-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-stone-700 dark:bg-[#161924] dark:text-stone-300 dark:hover:border-amber-400 dark:hover:text-amber-400"
+              aria-label={isMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={isMenuOpen}
+              aria-controls="navigation-drawer"
+              onClick={() => setIsMenuOpen((open) => !open)}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-stone-300 bg-[#faf8f5] text-stone-800 transition-colors hover:border-amber-500 hover:text-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-stone-700 dark:bg-[#161924] dark:text-stone-100 dark:hover:border-amber-400 dark:hover:text-amber-400"
             >
-              {isMobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
+              {isMenuOpen ? <X size={21} /> : <Menu size={21} />}
             </button>
           </div>
+        </div>
+      </header>
 
-          {/* Desktop Navigation */}
-          <nav
-            className={cn(
-              "hidden min-[1200px]:flex absolute left-1/2 transform -translate-x-1/2 space-x-8 text-sm md:text-base font-medium text-center px-8 py-2 rounded-xl",
-              "bg-stone-100/90 dark:bg-[#161924]/90 text-stone-800 dark:text-stone-200 backdrop-blur-md border border-stone-200/70 dark:border-amber-900/25 shadow-sm",
-            )}
+      {/* Slide-over Navigation Drawer (Desktop & Mobile) */}
+      {isMenuOpen && (
+        <div className="fixed inset-0 z-[100] font-sans">
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            onClick={() => setIsMenuOpen(false)}
+            className="fixed inset-0 h-dvh w-screen bg-black/50 backdrop-blur-sm"
+          />
+          <aside
+            id="navigation-drawer"
+            className="fixed right-0 top-0 flex h-dvh w-[340px] max-w-[90vw] flex-col border-l border-stone-200 bg-[#fcfaf6] shadow-2xl dark:border-stone-800 dark:bg-[#0f1219]"
           >
-            {navItems.map((item) => {
-              const isActive = pathname.startsWith(item.href);
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={isActive ? "page" : undefined}
-                  className={cn(
-                    "relative pb-1 transition-colors duration-200",
-                    isActive
-                      ? "text-amber-700 dark:text-amber-400 font-semibold"
-                      : "text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200",
-                  )}
-                >
-                  {item.name}
-
-                  {/* Active underline indicator */}
-                  {isActive && (
-                    <span className="absolute left-0 bottom-0 w-full h-[2px] bg-amber-600 dark:bg-amber-400 rounded-full" />
-                  )}
-                </Link>
-              );
-            })}
-          </nav>
-
-          {/* Right Side Controls */}
-          <div className="hidden min-[1200px]:flex items-center space-x-4">
-            <ModeToggle />
-            <SettingsButton />
-            <WalletButton />
-          </div>
-
-          {isMobileMenuOpen && (
-            <>
+            {/* Drawer Header */}
+            <div className="flex shrink-0 items-center justify-between border-b border-stone-200 px-5 py-4 dark:border-stone-800">
+              <Link
+                href="/"
+                onClick={() => setIsMenuOpen(false)}
+                className="flex items-center gap-3"
+              >
+                <Image
+                  src="/logo.png"
+                  alt="Karma Protocol logo"
+                  width={38}
+                  height={38}
+                  className="rounded-lg bg-[#fdfcee] p-0.5 ring-1 ring-stone-200 dark:ring-stone-700"
+                />
+                <div className="leading-tight">
+                  <p className="text-base font-bold tracking-tight text-stone-950 dark:text-white">
+                    Karma Protocol
+                  </p>
+                  <p className="text-xs font-medium text-stone-600 dark:text-stone-400">
+                    On-chain Oracle
+                  </p>
+                </div>
+              </Link>
               <button
                 type="button"
                 aria-label="Close navigation menu"
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="fixed inset-x-0 bottom-0 top-20 z-40 bg-black/20 min-[1200px]:hidden"
-              />
-              <div
-                id="mobile-navigation-menu"
-                className="absolute left-0 right-0 top-full z-50 max-h-[calc(100vh-5rem)] overflow-y-auto border-b border-stone-200 bg-[#fcfaf6] shadow-lg dark:border-amber-900/30 dark:bg-[#0f1219] min-[1200px]:hidden"
+                onClick={() => setIsMenuOpen(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-300 bg-white text-stone-800 transition-colors hover:border-amber-500 hover:text-amber-600 dark:border-stone-700 dark:bg-[#161924] dark:text-stone-200 dark:hover:border-amber-400 dark:hover:text-amber-400"
               >
-                <nav aria-label="Mobile navigation" className="divide-y divide-stone-200/70 dark:divide-stone-800">
-                  {navItems.map((item) => {
-                    const isActive = pathname.startsWith(item.href);
+                <X size={18} />
+              </button>
+            </div>
 
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        aria-current={isActive ? "page" : undefined}
-                        onClick={() => setIsMobileMenuOpen(false)}
+            {/* Drawer Body */}
+            <div className="flex-1 overflow-y-auto px-4 py-5">
+              <p className="px-2 pb-2.5 text-[11px] font-bold uppercase tracking-widest text-stone-500 dark:text-stone-400">
+                Menu
+              </p>
+              <nav aria-label="Main navigation" className="space-y-2">
+                {navItems.map((item) => {
+                  const isActive = pathname.startsWith(item.href);
+
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={isActive ? "page" : undefined}
+                      onClick={() => setIsMenuOpen(false)}
+                      className={cn(
+                        "group flex items-center justify-between rounded-xl px-3.5 py-3 transition-all",
+                        isActive
+                          ? "bg-amber-500/15 ring-1 ring-amber-500/40 dark:bg-amber-500/15 dark:ring-amber-400/40"
+                          : "bg-white/60 hover:bg-stone-200/70 dark:bg-[#161924]/60 dark:hover:bg-[#1e2230]",
+                      )}
+                    >
+                      <div className="flex items-center gap-3.5">
+                        <span
+                          aria-hidden="true"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-white text-lg shadow-sm dark:border-stone-700 dark:bg-[#0f1219]"
+                        >
+                          {item.emoji}
+                        </span>
+                        <div className="leading-tight">
+                          <p
+                            className={cn(
+                              "text-[15px] font-semibold tracking-tight",
+                              isActive
+                                ? "text-amber-900 dark:text-amber-300"
+                                : "text-stone-900 dark:text-stone-100",
+                            )}
+                          >
+                            {item.name}
+                          </p>
+                          <p className="mt-0.5 text-xs font-medium text-stone-600 dark:text-stone-400">
+                            {item.description}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight
+                        size={16}
                         className={cn(
-                          "block px-5 py-3.5 text-sm font-medium transition-colors",
+                          "shrink-0 transition-transform group-hover:translate-x-0.5",
                           isActive
-                            ? "bg-amber-500/10 text-amber-800 dark:text-amber-300"
-                            : "text-stone-700 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800/60",
+                            ? "text-amber-700 dark:text-amber-400"
+                            : "text-stone-500 group-hover:text-stone-900 dark:text-stone-400 dark:group-hover:text-white",
                         )}
-                      >
-                        {item.name}
-                      </Link>
-                    );
-                  })}
-                </nav>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    setIsOracleModalOpen(true);
-                  }}
-                  className="flex w-full items-center gap-3 border-b border-stone-200/70 px-5 py-3.5 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100 dark:border-stone-800 dark:text-stone-200 dark:hover:bg-stone-800/60"
-                >
-                  <Activity size={18} />
-                  Use Oracle by Address
-                </button>
-                <div className="border-t border-stone-200/70 p-4 dark:border-stone-800">
+                      />
+                    </Link>
+                  );
+                })}
+              </nav>
+
+              <div className="my-5 border-t border-stone-200 dark:border-stone-800" />
+
+              <p className="px-2 pb-2.5 text-[11px] font-bold uppercase tracking-widest text-stone-500 dark:text-stone-400">
+                Quick Action
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  setIsOracleModalOpen(true);
+                }}
+                className="group flex w-full items-center justify-between rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-left transition-colors hover:border-amber-500/60 hover:bg-amber-500/15 dark:border-amber-400/25 dark:bg-amber-500/10 dark:hover:border-amber-400/50"
+              >
+                <div className="flex items-center gap-3.5">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-lg"
+                  >
+                    🔗
+                  </span>
+                  <div className="leading-tight">
+                    <p className="text-[15px] font-semibold tracking-tight text-stone-950 dark:text-stone-100">
+                      Use Oracle by Address
+                    </p>
+                    <p className="mt-0.5 text-xs font-medium text-stone-600 dark:text-stone-400">
+                      Lookup any contract directly
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight
+                  size={16}
+                  className="shrink-0 text-amber-700 transition-transform group-hover:translate-x-0.5 dark:text-amber-400"
+                />
+              </button>
+
+              {/* Connect Wallet */}
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-3.5 py-3 shadow-sm dark:border-stone-800 dark:bg-[#161924]">
+                <div className="flex items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-lg dark:bg-[#0f1219]"
+                  >
+                    👛
+                  </span>
+                  <div className="leading-tight">
+                    <p className="text-[15px] font-semibold tracking-tight text-stone-950 dark:text-stone-100">
+                      Wallet
+                    </p>
+                    <p className="mt-0.5 text-xs font-medium text-stone-600 dark:text-stone-400">
+                      Connect to interact
+                    </p>
+                  </div>
+                </div>
+                <div className="shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-sm font-semibold text-amber-900 shadow-sm transition-colors hover:border-amber-500 hover:bg-amber-500/25 dark:border-amber-400/40 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25">
                   <WalletButton showNetworkStatus={false} />
                 </div>
               </div>
-            </>
-          )}
+            </div>
+          </aside>
         </div>
-      </header>
+      )}
 
       <Dialog open={isOracleModalOpen} onOpenChange={setIsOracleModalOpen}>
         <DialogContent className="border-stone-700 bg-[#1c1917] text-white sm:max-w-md">
