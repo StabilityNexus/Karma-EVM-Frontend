@@ -46,6 +46,7 @@ import { getScanTransport, getScanChunkSize } from "@/utils/rpcTransport";
 import { scanLogsChunked, getAbiEvent } from "@/lib/scanLogs";
 import { isWrongNetwork, resolvePoolChainId } from "@/utils/routes";
 import { waitForSuccessfulReceipt } from "@/lib/transactionReceipt";
+import { refreshPoolQueries, resolveBigIntRead } from "@/utils/poolRefresh";
 
 const networkName = (chainId: number): string => getChainConfig(chainId)?.name ?? `chain ${chainId}`;
 
@@ -128,7 +129,7 @@ const usePool = (poolId: Address | undefined, chainId: number | null, isConnecte
 
   // The four rebalance-simulation inputs (both reserves, previousPrice, oraclePrice) share one
   // multicall so they resolve at the same block; splitting them risks a stale oldPrice.
-  const { data: tokenData, error: tokenQueryError } = useReadContracts({
+  const { data: tokenData, error: tokenQueryError, refetch: refetchTokenData } = useReadContracts({
     contracts: bullAddr && bearAddr && oracle ? [
       { address: bullAddr, abi: CoinABI, functionName: 'name', chainId: readChainId },
       { address: bullAddr, abi: CoinABI, functionName: 'symbol', chainId: readChainId },
@@ -148,7 +149,7 @@ const usePool = (poolId: Address | undefined, chainId: number | null, isConnecte
     }
   });
 
-  const { data: userBalancesData } = useReadContracts({
+  const { data: userBalancesData, refetch: refetchUserBalances } = useReadContracts({
     contracts: address && bullAddr && bearAddr ? [
       { address: bullAddr, abi: CoinABI, functionName: 'balanceOf', args: [address], chainId: readChainId },
       { address: bearAddr, abi: CoinABI, functionName: 'balanceOf', args: [address], chainId: readChainId },
@@ -298,7 +299,12 @@ const usePool = (poolId: Address | undefined, chainId: number | null, isConnecte
   };
   const userAvgPrices = { bull_avg_price: 0, bear_avg_price: 0 };
 
-  return { pool, userBalances, userAvgPrices, loading, error, refetch: refetchPool };
+  const refetch = useCallback(
+    () => refreshPoolQueries([refetchPool, refetchTokenData, refetchUserBalances]),
+    [refetchPool, refetchTokenData, refetchUserBalances],
+  );
+
+  return { pool, userBalances, userAvgPrices, loading, error, refetch };
 };
 
 
@@ -340,7 +346,7 @@ const formatBase = (v: bigint, decimals: number) => formatAmount(v, decimals);
 const formatCoin = (v: bigint) => formatAmount(v, 18);
 const formatPrice = (v: bigint) => formatAmount(v, PRICE_DECIMALS);
 
-function VaultSection({ isBull, poolData, userTokens, price, value, symbol, connected, handlePoll, reserve, supply, tokenAddress, baseDecimals, baseSymbol }: {
+function VaultSection({ isBull, poolData, userTokens, price, value, symbol, connected, handlePoll, refreshNonce, reserve, supply, tokenAddress, baseDecimals, baseSymbol }: {
   isBull: boolean;
   poolData: {
     id: { id: string };
@@ -373,6 +379,7 @@ function VaultSection({ isBull, poolData, userTokens, price, value, symbol, conn
   symbol: string;
   connected: boolean;
   handlePoll: () => void;
+  refreshNonce: number;
   reserve: number;
   supply: number;
   tokenAddress: string;
@@ -390,8 +397,6 @@ function VaultSection({ isBull, poolData, userTokens, price, value, symbol, conn
 
   const [buyAmount, setBuyAmount] = useState('');
   const [sellAmount, setSellAmount] = useState('');
-  const [baseTokenBalance, setBaseTokenBalance] = useState<bigint>(BigInt(0));
-  const [allowance, setAllowance] = useState<bigint>(BigInt(0));
   const [pendingApproval, setPendingApproval] = useState<{ amount: string; type: 'buy' | 'sell' } | null>(null);
   const [pendingTransactionType, setPendingTransactionType] = useState<'buy' | 'sell' | null>(null);
   const pendingTransactionToastIdRef = useRef<string | number | null>(null);
@@ -446,7 +451,7 @@ function VaultSection({ isBull, poolData, userTokens, price, value, symbol, conn
   };
 
   // Get base token balance for MAX calculation
-  const { data: baseTokenBalanceData } = useReadContracts({
+  const { data: baseTokenBalanceData, refetch: refetchBaseBalance } = useReadContracts({
     contracts: address && poolData?.asset_address ? [
       { address: poolData.asset_address as `0x${string}`, abi: ERC20ABI, functionName: 'balanceOf', args: [address as `0x${string}`], chainId: poolData.chainId },
     ] : [],
@@ -456,7 +461,7 @@ function VaultSection({ isBull, poolData, userTokens, price, value, symbol, conn
   });
 
   // Get allowance for the token
-  const { data: allowanceData } = useReadContracts({
+  const { data: allowanceData, refetch: refetchAllowance } = useReadContracts({
     contracts: address && poolData?.asset_address && tokenAddress ? [
       { address: poolData.asset_address as `0x${string}`, abi: ERC20ABI, functionName: 'allowance', args: [address as `0x${string}`, tokenAddress as `0x${string}`], chainId: poolData.chainId },
     ] : [],
@@ -465,17 +470,15 @@ function VaultSection({ isBull, poolData, userTokens, price, value, symbol, conn
     }
   });
 
-  useEffect(() => {
-    if (baseTokenBalanceData?.[0]?.result) {
-      setBaseTokenBalance(baseTokenBalanceData[0].result as bigint);
-    }
-  }, [baseTokenBalanceData]);
+  const baseTokenBalance = resolveBigIntRead(baseTokenBalanceData?.[0]);
+  const allowance = resolveBigIntRead(allowanceData?.[0]);
 
   useEffect(() => {
-    if (allowanceData?.[0]?.result) {
-      setAllowance(allowanceData[0].result as bigint);
-    }
-  }, [allowanceData]);
+    if (!refreshNonce) return;
+    refreshPoolQueries([refetchBaseBalance, refetchAllowance]).catch((err) => {
+      logger.error("Vault balance/allowance refresh failed:", err instanceof Error ? err : undefined);
+    });
+  }, [refreshNonce, refetchBaseBalance, refetchAllowance]);
 
   // Post-rebalance price is independent of the amount, so re-quote locally per keystroke, no RPC.
   const buyQuote = useMemo(() => {
@@ -769,6 +772,9 @@ function VaultSection({ isBull, poolData, userTokens, price, value, symbol, conn
         const approvalToastId = pendingTransactionToastIdRef.current;
         setPendingApproval(null);
         pendingTransactionToastIdRef.current = null;
+        refetchAllowance().catch((err) => {
+          logger.error("Allowance refresh failed:", err instanceof Error ? err : undefined);
+        });
         if (approvalToastId !== null) {
           toast.success('Approval confirmed. Submitting buy transaction...', { id: approvalToastId });
         } else {
@@ -799,7 +805,7 @@ function VaultSection({ isBull, poolData, userTokens, price, value, symbol, conn
         handlePoll();
       }
     }
-  }, [isConfirmed, isTransactionPending, pendingApproval, pendingTransactionType, handlePoll, handleBuyTransaction, poolData.id.id, symbol]);
+  }, [isConfirmed, isTransactionPending, pendingApproval, pendingTransactionType, handlePoll, handleBuyTransaction, refetchAllowance, poolData.id.id, symbol]);
 
   // Handle on-chain transaction failure (reverted tx)
   useEffect(() => {
@@ -1193,7 +1199,7 @@ function PoolPageContent({ poolId, poolChainId }: { poolId: Address; poolChainId
   const { data: walletClient } = useWalletClient();
 
   // Read oracle prices from prediction pool contract
-  const { data: oraclePriceData } = useReadContracts({
+  const { data: oraclePriceData, refetch: refetchOraclePrices } = useReadContracts({
     contracts: poolId ? [
       { address: poolId, abi: PredictionPoolABI, functionName: 'getCurrentPrice', chainId: readChainId },
       { address: poolId, abi: PredictionPoolABI, functionName: 'previousPrice', chainId: readChainId },
@@ -1237,6 +1243,7 @@ function PoolPageContent({ poolId, poolChainId }: { poolId: Address; poolChainId
 
   // const POLLING_INTERVAL = 5000;
   const [pollingEnabledState, setPollingEnabledState] = useState(true);
+  const [refreshNonce, setRefreshNonce] = useState(0);
 
   // Fetch the last rebalance event from blockchain
   const fetchLastRebalanceEvent = useCallback(async () => {
@@ -1554,12 +1561,13 @@ function PoolPageContent({ poolId, poolChainId }: { poolId: Address; poolChainId
     if (!pool?.id?.id || loading) return;
 
     try {
-      await refetch?.();
+      setRefreshNonce((n) => n + 1);
+      await refreshPoolQueries([refetch, refetchOraclePrices]);
       // setLastUpdateTime(new Date());
     } catch (err) {
       logger.error("Polling error:", err instanceof Error ? err : undefined);
     }
-  }, [pool?.id?.id, loading, refetch]);
+  }, [pool?.id?.id, loading, refetch, refetchOraclePrices]);
 
   const { writeContractAsync, isPending, data: rebalanceHash } = useWriteContract();
   // Own hook so an oracle update does not run the rebalance confirm code.
@@ -1811,12 +1819,12 @@ function PoolPageContent({ poolId, poolChainId }: { poolId: Address; poolChainId
 
       // Refetch pool data directly to ensure UI reflects new state, with a small delay for blockchain propagation
       setTimeout(async () => {
-        await refetch?.();
+        await handlePoll();
         logger.debug('Pool data refreshed after rebalance confirmation');
       }, 1000);
 
     }
-  }, [isRebalanceConfirmed, isTransactionPending, refetch, rebalanceHash, rebalanceReceipt, poolId]);
+  }, [isRebalanceConfirmed, isTransactionPending, handlePoll, rebalanceHash, rebalanceReceipt, poolId]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -2020,6 +2028,7 @@ function PoolPageContent({ poolId, poolChainId }: { poolId: Address; poolChainId
             symbol={poolData.bull_token.fields.symbol}
             connected={isConnected}
             handlePoll={handlePoll}
+            refreshNonce={refreshNonce}
             reserve={calculations.bullReserveNum}
             supply={calculations.bullSupplyNum}
             tokenAddress={poolData.bull_token.id}
@@ -2174,6 +2183,7 @@ function PoolPageContent({ poolId, poolChainId }: { poolId: Address; poolChainId
             symbol={poolData.bear_token.fields.symbol}
             connected={isConnected}
             handlePoll={handlePoll}
+            refreshNonce={refreshNonce}
             reserve={calculations.bearReserveNum}
             supply={calculations.bearSupplyNum}
             tokenAddress={poolData.bear_token.id}
