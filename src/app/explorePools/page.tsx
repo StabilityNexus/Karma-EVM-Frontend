@@ -30,6 +30,7 @@ import PoolList from "@/components/Explore/PoolList";
 import { Loading } from "@/components/ui/loading";
 import { logger } from "@/lib/logger";
 import { getPoolPath } from "@/utils/routes";
+import { toCachedPoolDetails, toCachedTokenDetails } from "@/utils/exploreCache";
 
 // Constants for configuration
 const DENOMINATOR = 100_000;
@@ -170,7 +171,8 @@ function ExploreKarmaPoolsClient() {
     poolAddr: string,
     baseTokenAddr: string,
     publicClient: PublicClient,
-    sourceChainId: SupportedChainId
+    sourceChainId: SupportedChainId,
+    tokenType: 'bull' | 'bear'
   ): Promise<Token | null> => {
     if (!publicClient || !isAddress(coinAddr) || coinAddr === "0x0000000000000000000000000000000000000000") {
       return null;
@@ -204,19 +206,7 @@ function ExploreKarmaPoolsClient() {
         priceBuy: Number(formatUnits(cpriceBuy as bigint, 5)), priceSell: Number(formatUnits(cpriceSell as bigint, 5)),
       };
       if (isInitialized) {
-        // Convert Token to TokenDetails format for storage
-        const tokenDetails = {
-          id: token.id,
-          poolAddress: token.prediction_pool,
-          tokenType: token.symbol.includes('Bull') ? 'bull' as const : 'bear' as const,
-          symbol: token.symbol,
-          name: token.name,
-          totalSupply: token.supply.toString(),
-          reserve: token.asset_balance.toString(),
-          price: token.priceBuy || 0,
-          chainId: sourceChainId
-        };
-        await batchSaveTokens([tokenDetails]);
+        await batchSaveTokens([toCachedTokenDetails(token, tokenType, sourceChainId)]);
       }
       return token;
     } catch (error) {
@@ -349,8 +339,8 @@ function ExploreKarmaPoolsClient() {
             const baseSymbol = baseSymbolRaw as string;
 
             const [bull, bear] = await Promise.all([
-              fetchCoin(bullAddr as Address, bearAddr as Address, addr, baseTokenAddr, publicClient, chainId as SupportedChainId),
-              fetchCoin(bearAddr as Address, bullAddr as Address, addr, baseTokenAddr, publicClient, chainId as SupportedChainId)
+              fetchCoin(bullAddr as Address, bearAddr as Address, addr, baseTokenAddr, publicClient, chainId as SupportedChainId, 'bull'),
+              fetchCoin(bearAddr as Address, bullAddr as Address, addr, baseTokenAddr, publicClient, chainId as SupportedChainId, 'bear')
             ]);
             if (!bull || !bear) { logger.warn(`Failed to fetch token data for pool ${addr} on chain ${chainId}`); return null; }
             const bullSupply = Number(formatUnits(bull.supply, 18));
@@ -377,40 +367,7 @@ function ExploreKarmaPoolsClient() {
         }
         
         if (isInitialized) {
-          // Convert Pool to PoolDetails format for storage
-          const poolDetails = pools.map(pool => ({
-            id: pool.id,
-            name: pool.name,
-            description: `Prediction pool for ${pool.name}`,
-            assetAddress: pool.baseToken,
-            baseTokenSymbol: pool.baseSymbol,
-            baseDecimals: pool.baseDecimals,
-            oracleAddress: pool.oracleAddress ?? pool.priceFeedAddress,
-            priceFeedAddress: pool.priceFeedAddress,
-            currentPrice: 0, // Will be updated with real price data
-            bullReserve: "0",
-            bearReserve: "0",
-            bullToken: {
-              id: `${pool.id}-bull`,
-              symbol: `${pool.name}Bull`,
-              name: `${pool.name} Bull Token`,
-              totalSupply: "0"
-            },
-            bearToken: {
-              id: `${pool.id}-bear`,
-              symbol: `${pool.name}Bear`,
-              name: `${pool.name} Bear Token`,
-              totalSupply: "0"
-            },
-            vaultCreator: pool.creator,
-            creatorFee: pool.vaultCreatorFee,
-            mintFee: pool.mintFee ?? 0,
-            burnFee: pool.burnFee ?? 0,
-            devFee: pool.devFee,
-            bullPercentage: pool.bullPercentage,
-            bearPercentage: pool.bearPercentage,
-            chainId: pool.chainId as SupportedChainId
-          }));
+          const poolDetails = pools.map(toCachedPoolDetails);
           await batchSavePools(poolDetails);
           await saveChainStatus({
             chainId: chainId as SupportedChainId,
@@ -487,7 +444,7 @@ function ExploreKarmaPoolsClient() {
                   oracleAddress: poolDetails.oracleAddress as Address,
                   creator: poolDetails.vaultCreator as Address,
                   chainId: poolDetails.chainId,
-                  chainName: poolDetails.chainName || 'Unknown',
+                  chainName: poolDetails.chainName || chainConfig.name,
                   vaultFee: poolDetails.mintFee ?? 0,
                   vaultCreatorFee: poolDetails.creatorFee ?? 0,
                   devFee: poolDetails.devFee ?? 0,
