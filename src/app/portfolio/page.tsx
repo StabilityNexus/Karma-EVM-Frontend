@@ -39,6 +39,7 @@ import { getTransport, getScanTransport } from "@/utils/rpcTransport";
 import { scanLogsChunked, getAbiEvent, mapWithConcurrency } from "@/lib/scanLogs";
 import { readScanWatermark, writeScanWatermark } from "@/lib/scanWatermark";
 import { logger } from "@/lib/logger";
+import { hasPriorTruncation } from "@/lib/portfolioHistory";
 import { getPriceFeedName } from "@/utils/supportedChainFeed";
 import { TradeHistoryCard } from "@/components/Portfolio/TradeHistoryCard";
 import { PredictionPoolFactoryABI } from "@/utils/abi/PredictionPoolFactory";
@@ -154,6 +155,20 @@ const calculateTokenMetricsWithEvents = async (
 ) => {
   const currentPrice = safeNumber(supply > 0 ? reserve / supply : 0);
   const currentValue = userTokens * currentPrice;
+  // Truncation is only visible on the run that drops rows, and the dropped range is never
+  // rescanned, so the marker has to be read back rather than recomputed.
+  let priorTruncated = false;
+  try {
+    const cachedPositions = await storage.getPortfolioPositions(userAddress, chainId as SupportedChainId);
+    priorTruncated = hasPriorTruncation(cachedPositions, {
+      tokenAddress,
+      poolAddress,
+      chainId: chainId as SupportedChainId,
+      tokenType: type,
+    });
+  } catch {
+    // IndexedDB reads already fall back to []; never let cache lookup abort quoting.
+  }
 
   try {
     let transactions: any[] = [];
@@ -180,13 +195,6 @@ const calculateTokenMetricsWithEvents = async (
       minBlock = Math.max(...transactions.map(t => Number(t.blockNumber)));
       console.debug(`Loaded ${transactions.length} cached transactions for ${type}, highest block: ${minBlock}`);
     }
-    // Truncation is only visible on the run that drops rows, and the dropped range is never
-    // rescanned, so the marker has to be read back rather than recomputed.
-    const cachedPositions = await storage.getPortfolioPositions(userAddress, chainId as SupportedChainId);
-    const priorTruncated = cachedPositions.some(
-      (p: PortfolioPosition) => p.id === `${userAddress}-${tokenAddress}-${chainId}` && p.historyTruncated === true
-    );
-
     // A cached row keeps its block number, so a missing time can still be fetched back.
     const backfillBlocks = transactions
       .filter((t: any) => t.timestampSource !== 'block')
@@ -246,7 +254,7 @@ const calculateTokenMetricsWithEvents = async (
           grossInvestment: 0,
           costBasisUnavailable: true,
           historyIncomplete: true,
-          historyTruncated: false
+          historyTruncated: priorTruncated
         };
       }
       const costBasis = userTokens * currentPrice;
@@ -261,7 +269,7 @@ const calculateTokenMetricsWithEvents = async (
         grossInvestment: 0,
         costBasisUnavailable: false,
         historyIncomplete: false,
-        historyTruncated: false
+        historyTruncated: priorTruncated
       };
     }
 
@@ -538,7 +546,7 @@ const calculateTokenMetricsWithEvents = async (
       grossInvestment: 0,
       costBasisUnavailable: true,
       historyIncomplete: true,
-      historyTruncated: false
+      historyTruncated: priorTruncated
     };
   }
 };
@@ -2064,6 +2072,7 @@ export default function PortfolioPage() {
           base.totalCostBasis = base.totalValue - base.totalPnL;
           base.totalReturnPercentage = base.totalCostBasis > 0 ? (base.totalPnL / base.totalCostBasis) * 100 : 0;
           base.hasPositions = base.hasBullPosition || base.hasBearPosition;
+          if (pos.historyTruncated) base.historyTruncated = true;
           grouped.set(pos.poolAddress, base);
         }
         const mappedData = Array.from(grouped.values());

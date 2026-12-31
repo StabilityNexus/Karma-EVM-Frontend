@@ -14,6 +14,7 @@ import type {
   SupportedChainId
 } from '@/lib/indexeddb/config';
 import { SUPPORTED_CHAIN_IDS } from '@/lib/indexeddb/config';
+import { resolvePortfolioPositionId } from '@/lib/portfolioHistory';
 
 export interface UseKarmaPoolsStorageReturn {
   // Database state
@@ -50,7 +51,7 @@ export interface UseKarmaPoolsStorageReturn {
   clearAllData: () => Promise<void>;
   
   // Portfolio operations
-  savePortfolioPosition: (position: Omit<PortfolioPosition, 'id'>) => Promise<void>;
+  savePortfolioPosition: (position: Omit<PortfolioPosition, 'id'> & { id?: string }) => Promise<void>;
   getPortfolioPositions: (userAddress: string, chainId: SupportedChainId) => Promise<PortfolioPosition[]>;
   savePortfolioTransaction: (transaction: Omit<PortfolioTransaction, 'id'>) => Promise<void>;
   getPortfolioTransactions: (userAddress: string, chainId: SupportedChainId) => Promise<PortfolioTransaction[]>;
@@ -72,10 +73,10 @@ export interface UseKarmaPoolsStorageReturn {
 export const useKarmaPoolsStorage = (): UseKarmaPoolsStorageReturn => {
   const indexedDB = useIndexedDB();
 
-  const savePortfolioPosition = useCallback(async (position: Omit<PortfolioPosition, 'id'>) => {
+  const savePortfolioPosition = useCallback(async (position: Omit<PortfolioPosition, 'id'> & { id?: string }) => {
     const positionWithId: Omit<PortfolioPosition, 'lastUpdated'> = {
       ...position,
-      id: `${position.userAddress}-${position.poolAddress}-${position.tokenType}`
+      id: resolvePortfolioPositionId(position)
     };
     return indexedDB.savePortfolioPosition(positionWithId);
   }, [indexedDB]);
