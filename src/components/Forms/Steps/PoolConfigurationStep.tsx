@@ -271,7 +271,7 @@ const PoolConfigurationStep: React.FC<PoolConfigurationStepProps> = ({
           <div className="flex items-center gap-2">
             <Coins className="h-4 w-4 text-gray-600 dark:text-gray-400" />
             <Label className="text-sm font-medium text-gray-600 dark:text-gray-400">
-              Initial Deposit (Optional)
+              Initial Deposit
             </Label>
             <TooltipProvider>
               <Tooltip>
@@ -280,7 +280,7 @@ const PoolConfigurationStep: React.FC<PoolConfigurationStepProps> = ({
                 </TooltipTrigger>
                 <TooltipContent className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400">
                   <p className="w-64 text-sm">
-                    Optional: Add an initial deposit of base tokens to the pool. This helps bootstrap liquidity and ensures the pool can function immediately. You can set this to 0 if you prefer to deposit later.
+                    Required: the base tokens the pool starts with. It is split between the bull and bear coins, so it must be at least 2 of the token&apos;s smallest units.
                   </p>
                 </TooltipContent>
               </Tooltip>
@@ -301,7 +301,7 @@ const PoolConfigurationStep: React.FC<PoolConfigurationStepProps> = ({
             <p className="text-red-500 text-sm">{errors.initialDeposit}</p>
           )}
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Amount in base token units. Set to 0 if you don&apos;t want to deposit now.
+            Amount of the base token, not its smallest units. Required.
           </p>
         </div>
 

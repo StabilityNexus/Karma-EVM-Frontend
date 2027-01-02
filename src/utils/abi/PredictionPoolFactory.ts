@@ -220,6 +220,11 @@ export const PredictionPoolFactoryABI = [
   },
   {
     "type": "error",
+    "name": "FeeOnTransferNotSupported",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "InvalidAddress",
     "inputs": []
   },

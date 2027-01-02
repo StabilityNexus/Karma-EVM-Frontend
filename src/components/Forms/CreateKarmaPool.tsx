@@ -14,12 +14,12 @@ import ReviewStep from "./Steps/ReviewStep";
 import type { FormData } from "./FormData";
 import { toast } from "sonner";
 import { logger } from "@/lib/logger";
-import { PredictionPoolFactoryABI } from "@/utils/abi/PredictionPoolFactory";
+import { CreatePoolABI } from "@/utils/abi/createPool";
+import { parseInitialDeposit } from "@/lib/initialDeposit";
 import { ChainlinkAdapterFactoryABI } from "@/utils/abi/ChainlinkAdapterFactory";
 import { KarmaPoolFactories, ChainlinkAdapterFactories } from "@/utils/addresses";
 import { SUPPORTED_CHAINS, getPriceFeedOptions } from "@/utils/supportedChainFeed";
 import { getChainConfig } from "@/utils/chainConfig";
-import { parseUnits } from "viem";
 
 const DENOMINATOR = 100_000;
 
@@ -176,8 +176,8 @@ export default function CreateKarmaPool() {
       const initialDeposit = parseFloat(formData.initialDeposit);
       if (isNaN(initialDeposit)) {
         newErrors.initialDeposit = "Initial deposit must be a valid number";
-      } else if (initialDeposit < 0) {
-        newErrors.initialDeposit = "Initial deposit cannot be negative";
+      } else if (initialDeposit <= 0) {
+        newErrors.initialDeposit = "Initial deposit must be more than 0";
       }
       
       if (formData.oracleType === 'karma') {
@@ -297,6 +297,8 @@ export default function CreateKarmaPool() {
       if (baseDecimals > 18) {
         throw new Error(`Base token uses ${baseDecimals} decimals. Only tokens with 18 or fewer decimals are supported (UnsupportedDecimals).`);
       }
+      // Check the deposit before any transaction is sent.
+      const initialDepositAmount = parseInitialDeposit(formData.initialDeposit, baseDecimals);
 
       // Handle oracle creation based on type
       if (formData.oracleType === "karma") {
@@ -384,65 +386,49 @@ export default function CreateKarmaPool() {
         throw new Error("Invalid oracle type selected");
       }
 
-      // Step 3: Handle initial deposit approval if needed
-      const initialDepositValue = parseFloat(formData.initialDeposit);
-      let initialDepositAmount = BigInt(0);
-      
-      if (initialDepositValue > 0) {
-        try {
-          // Pre-check decimal places to avoid parseUnits error (decimals already read above)
-          const decimalParts = formData.initialDeposit.split('.');
-          const fractionalDigits = decimalParts.length > 1 ? decimalParts[1].length : 0;
+      // Step 3: Approve the initial deposit if the allowance is too low
+      try {
+        logger.debug("Initial deposit:", { initialDeposit: formData.initialDeposit, tokens: initialDepositAmount.toString(), units: "units" });
 
-          if (fractionalDigits > baseDecimals) {
-            throw new Error(`Amount has too many decimal places. Maximum allowed: ${baseDecimals} decimal places, but got ${fractionalDigits}.`);
-          }
+        // Check current allowance before approving
+        const currentAllowance = await publicClient!.readContract({
+          address: baseTokenAddress as `0x${string}`,
+          abi: ERC20_ABI,
+          functionName: "allowance",
+          args: [address as `0x${string}`, FACTORY_ADDRESS as `0x${string}`],
+        }) as bigint;
 
-          // Convert initial deposit to token units
-          initialDepositAmount = parseUnits(formData.initialDeposit, baseDecimals);
+        logger.debug("Current allowance:", { allowance: currentAllowance.toString(), required: initialDepositAmount.toString() });
 
-          logger.debug("Initial deposit:", { initialDeposit: formData.initialDeposit, tokens: initialDepositAmount.toString(), units: "units" });
+        // Only approve if current allowance is insufficient
+        if (currentAllowance < initialDepositAmount) {
+          toast.info("Approving token spending for initial deposit...");
           
-          // Check current allowance before approving
-          const currentAllowance = await publicClient!.readContract({
+          const approveTxHash = await sendSetupTx({
             address: baseTokenAddress as `0x${string}`,
             abi: ERC20_ABI,
-            functionName: "allowance",
-            args: [address as `0x${string}`, FACTORY_ADDRESS as `0x${string}`],
-          }) as bigint;
+            functionName: "approve",
+            args: [FACTORY_ADDRESS as `0x${string}`, initialDepositAmount],
+          });
 
-          logger.debug("Current allowance:", { allowance: currentAllowance.toString(), required: initialDepositAmount.toString() });
+          logger.transaction("Approve transaction hash:", approveTxHash);
           
-          // Only approve if current allowance is insufficient
-          if (currentAllowance < initialDepositAmount) {
-            toast.info("Approving token spending for initial deposit...");
-            
-            const approveTxHash = await sendSetupTx({
-              address: baseTokenAddress as `0x${string}`,
-              abi: ERC20_ABI,
-              functionName: "approve",
-              args: [FACTORY_ADDRESS as `0x${string}`, initialDepositAmount],
-            });
+          // Wait for approval transaction and verify it succeeded
+          toast.info("Waiting for approval transaction...");
+          await waitForConfirmedSetupReceipt(
+            publicClient,
+            approveTxHash,
+            "Token approval"
+          );
 
-            logger.transaction("Approve transaction hash:", approveTxHash);
-            
-            // Wait for approval transaction and verify it succeeded
-            toast.info("Waiting for approval transaction...");
-            await waitForConfirmedSetupReceipt(
-              publicClient,
-              approveTxHash,
-              "Token approval"
-            );
-            
-            toast.success("Token approval successful!");
-          } else {
-            logger.debug("Sufficient allowance already exists, skipping approval");
-            toast.success("Token allowance already sufficient!");
-          }
-        } catch (error) {
-          logger.error("Error approving tokens:", error instanceof Error ? error : undefined);
-          throw new Error(`Failed to approve tokens: ${error instanceof Error ? error.message : 'Unknown error'}`);
+          toast.success("Token approval successful!");
+        } else {
+          logger.debug("Sufficient allowance already exists, skipping approval");
+          toast.success("Token allowance already sufficient!");
         }
+      } catch (error) {
+        logger.error("Error approving tokens:", error instanceof Error ? error : undefined);
+        throw new Error(`Failed to approve tokens: ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
 
       // Step 4: Create the pool using the oracle address
@@ -451,7 +437,7 @@ export default function CreateKarmaPool() {
       
       await deployPool({
         address: FACTORY_ADDRESS as `0x${string}`,
-        abi: PredictionPoolFactoryABI,
+        abi: CreatePoolABI,
         functionName: "createPool",
         args: [
           formData.poolName.trim(),
