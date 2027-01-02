@@ -537,7 +537,17 @@ export const PredictionPoolABI = [
   },
   {
     "type": "error",
+    "name": "FeeOnTransferNotSupported",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "InitialDepositMismatch",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InitialDepositTooSmall",
     "inputs": []
   },
   {
